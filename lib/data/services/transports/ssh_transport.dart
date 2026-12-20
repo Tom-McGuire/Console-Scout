@@ -1,0 +1,144 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:console_scout/data/services/transports/console_transport.dart';
+import 'package:dartssh2/dartssh2.dart';
+
+/// SSH shell [ConsoleTransport] powered by `package:dartssh2`.
+class SshTransport implements ConsoleTransport {
+  SshTransport({
+    required this.host,
+    this.port = 22,
+    required this.username,
+    required this.password,
+  });
+
+  final String host;
+  final int port;
+  final String username;
+  final String password;
+
+  final StreamController<Uint8List> _rxController =
+      StreamController<Uint8List>.broadcast();
+  final StreamController<String> _errorController =
+      StreamController<String>.broadcast();
+
+  SSHClient? _client;
+  SSHSession? _shell;
+  StreamSubscription<Uint8List>? _stdoutSub;
+  StreamSubscription<Uint8List>? _stderrSub;
+  bool _isConnected = false;
+  bool _disposed = false;
+
+  @override
+  Stream<Uint8List> get rxStream => _rxController.stream;
+
+  @override
+  Stream<String> get errorStream => _errorController.stream;
+
+  @override
+  bool get isConnected => _isConnected;
+
+  @override
+  String get displayEndpoint => '$username@$host:$port';
+
+  @override
+  Future<void> connect() async {
+    if (_disposed) {
+      throw StateError('SshTransport has been disposed');
+    }
+    if (_isConnected) {
+      return;
+    }
+
+    final socket = await SSHSocket.connect(host, port);
+    final client = SSHClient(
+      socket,
+      username: username,
+      onPasswordRequest: () => password,
+    );
+
+    try {
+      final shell = await client.shell();
+      _client = client;
+      _shell = shell;
+      _isConnected = true;
+
+      _stdoutSub = shell.stdout.listen(
+        (data) {
+          if (!_rxController.isClosed && data.isNotEmpty) {
+            _rxController.add(data);
+          }
+        },
+        onError: (Object error) {
+          if (!_errorController.isClosed) {
+            _errorController.add(error.toString());
+          }
+        },
+        onDone: () {
+          unawaited(disconnect());
+        },
+      );
+
+      _stderrSub = shell.stderr.listen(
+        (data) {
+          if (!_rxController.isClosed && data.isNotEmpty) {
+            _rxController.add(data);
+          }
+        },
+        onError: (Object error) {
+          if (!_errorController.isClosed) {
+            _errorController.add(error.toString());
+          }
+        },
+      );
+    } catch (_) {
+      client.close();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> disconnect() async {
+    _isConnected = false;
+    await _stdoutSub?.cancel();
+    _stdoutSub = null;
+    await _stderrSub?.cancel();
+    _stderrSub = null;
+
+    _shell?.close();
+    _shell = null;
+    _client?.close();
+    _client = null;
+  }
+
+  @override
+  Future<void> writeBytes(Uint8List bytes) async {
+    final shell = _shell;
+    if (!_isConnected || shell == null) {
+      throw StateError('SshTransport is not connected');
+    }
+    if (bytes.isEmpty) {
+      return;
+    }
+    shell.stdin.add(bytes);
+  }
+
+  @override
+  Future<void> sendBreak({
+    Duration duration = const Duration(milliseconds: 250),
+  }) async {
+    // SSH interactive shell break is not exposed uniformly; send Ctrl+C (ETX).
+    if (_isConnected && _shell != null) {
+      _shell!.stdin.add(Uint8List.fromList([0x03]));
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    _disposed = true;
+    await disconnect();
+    await _rxController.close();
+    await _errorController.close();
+  }
+}
