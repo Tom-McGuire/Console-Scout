@@ -1,9 +1,28 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 
 class UserManualDialog extends StatelessWidget {
   const UserManualDialog({super.key});
+
+  static final Uri _userManualUri = Uri.parse(
+    'https://github.com/Tom-McGuire/Console-Scout/blob/main/USER_MANUAL.pdf',
+  );
+
+  Future<void> _openFullManual(BuildContext context) async {
+    final ok = await launchUrl(
+      _userManualUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not open $_userManualUri in browser.'),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +74,15 @@ class UserManualDialog extends StatelessWidget {
         ),
       ),
       actions: [
+        OutlinedButton.icon(
+          onPressed: () => _openFullManual(context),
+          icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+          label: const Text('Open Full PDF Manual'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.accent,
+            side: BorderSide(color: AppTheme.accent),
+          ),
+        ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
           style: FilledButton.styleFrom(
