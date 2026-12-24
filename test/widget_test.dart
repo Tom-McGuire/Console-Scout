@@ -51,4 +51,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Network transport Host/IP and Port fields match 32px top bar height', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const ConsoleScoutApp());
+    await tester.pumpAndSettle();
+
+    // Switch transport from Serial to Telnet
+    await tester.tap(find.text('Serial'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Telnet').last);
+    await tester.pumpAndSettle();
+
+    final telnetDropdownRect = tester.getRect(
+      find.ancestor(
+        of: find.text('Telnet'),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final hostFieldRect = tester.getRect(
+      find.ancestor(
+        of: find.widgetWithText(TextField, '192.168.1.1'),
+        matching: find.byType(SizedBox),
+      ).first,
+    );
+    final portFieldRect = tester.getRect(
+      find.ancestor(
+        of: find.widgetWithText(TextField, '23'),
+        matching: find.byType(SizedBox),
+      ).first,
+    );
+
+    expect(hostFieldRect.height, 32.0);
+    expect(portFieldRect.height, 32.0);
+    expect(hostFieldRect.top, telnetDropdownRect.top);
+    expect(hostFieldRect.bottom, telnetDropdownRect.bottom);
+    expect(portFieldRect.top, telnetDropdownRect.top);
+    expect(portFieldRect.bottom, telnetDropdownRect.bottom);
+
+    final hostDecoratorRect = tester.getRect(
+      find.descendant(
+        of: find.widgetWithText(TextField, '192.168.1.1'),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    final portDecoratorRect = tester.getRect(
+      find.descendant(
+        of: find.widgetWithText(TextField, '23'),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    expect(hostDecoratorRect.height, 32.0);
+    expect(portDecoratorRect.height, 32.0);
+    expect(hostDecoratorRect.top, telnetDropdownRect.top);
+    expect(hostDecoratorRect.bottom, telnetDropdownRect.bottom);
+    expect(portDecoratorRect.top, telnetDropdownRect.top);
+    expect(portDecoratorRect.bottom, telnetDropdownRect.bottom);
+    expect(tester.takeException(), isNull);
+  });
 }

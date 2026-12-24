@@ -245,6 +245,8 @@ class _TopControlBarState extends State<TopControlBar> {
                             controller: _hostController,
                             enabled: !widget.isConnected && !widget.isDemoMode,
                             onChanged: widget.onHostChanged,
+                            maxLines: 1,
+                            textAlignVertical: TextAlignVertical.center,
                             style: TextStyle(
                               color: AppTheme.textPrimary,
                               fontSize: 12,
@@ -252,9 +254,11 @@ class _TopControlBarState extends State<TopControlBar> {
                             ),
                             decoration: const InputDecoration(
                               hintText: 'Host / IP',
+                              isDense: true,
+                              constraints: BoxConstraints.tightFor(height: 32),
                               contentPadding: EdgeInsets.symmetric(
                                 horizontal: 8,
-                                vertical: 6,
+                                vertical: 0,
                               ),
                             ),
                           ),
@@ -278,6 +282,8 @@ class _TopControlBarState extends State<TopControlBar> {
                                 widget.onPortNumberChanged(parsed);
                               }
                             },
+                            maxLines: 1,
+                            textAlignVertical: TextAlignVertical.center,
                             style: TextStyle(
                               color: AppTheme.textPrimary,
                               fontSize: 12,
@@ -285,9 +291,11 @@ class _TopControlBarState extends State<TopControlBar> {
                             ),
                             decoration: const InputDecoration(
                               hintText: 'Port',
+                              isDense: true,
+                              constraints: BoxConstraints.tightFor(height: 32),
                               contentPadding: EdgeInsets.symmetric(
                                 horizontal: 8,
-                                vertical: 6,
+                                vertical: 0,
                               ),
                             ),
                           ),
