@@ -5,12 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:network_suite_shared/network_suite_shared.dart';
 import 'package:provider/provider.dart';
 
+import 'domain/models/launch_adapter_config.dart';
 import 'ui/features/main/main_screen.dart';
 import 'ui/features/main/main_view_model.dart';
 import 'ui/theme/app_theme.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final adapterConfig = LaunchAdapterConfig.fromArgs(args);
 
   try {
     await SharedDeviceDatabase.instance.init();
@@ -20,11 +23,16 @@ Future<void> main() async {
     debugPrint('Shared device database fallback: $e');
   }
 
-  runApp(const ConsoleScoutApp());
+  runApp(ConsoleScoutApp(initialAdapterConfig: adapterConfig));
 }
 
 class ConsoleScoutApp extends StatefulWidget {
-  const ConsoleScoutApp({super.key});
+  const ConsoleScoutApp({
+    super.key,
+    this.initialAdapterConfig,
+  });
+
+  final LaunchAdapterConfig? initialAdapterConfig;
 
   @override
   State<ConsoleScoutApp> createState() => _ConsoleScoutAppState();
@@ -40,7 +48,9 @@ class _ConsoleScoutAppState extends State<ConsoleScoutApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _viewModel = MainViewModel();
+    _viewModel = MainViewModel(
+      initialAdapterConfig: widget.initialAdapterConfig,
+    );
     _syncTheme();
     _dbSub = SharedDeviceDatabase.instance.onDatabaseChanged.listen(
       (_) => _syncTheme(),

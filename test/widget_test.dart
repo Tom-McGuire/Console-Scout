@@ -145,6 +145,15 @@ void main() {
     );
     expect(hostRect.height, 32.0);
     expect(portRect.height, 32.0);
+
+    expect(find.text('Auto (OS Route)'), findsOneWidget);
+    final nicDropdownRect = tester.getRect(
+      find.ancestor(
+        of: find.text('Auto (OS Route)'),
+        matching: find.byType(Container),
+      ).first,
+    );
+    expect(nicDropdownRect.height, 32.0);
     expect(tester.takeException(), isNull);
   });
 }

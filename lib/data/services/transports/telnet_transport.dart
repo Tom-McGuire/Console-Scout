@@ -118,11 +118,13 @@ class TelnetTransport implements ConsoleTransport {
   TelnetTransport({
     required this.host,
     this.port = 23,
+    this.sourceAddress,
     this.timeout = const Duration(seconds: 5),
   });
 
   final String host;
   final int port;
+  final String? sourceAddress;
   final Duration timeout;
 
   final TelnetIacParser _parser = TelnetIacParser();
@@ -161,7 +163,15 @@ class TelnetTransport implements ConsoleTransport {
     }
 
     _parser.reset();
-    final socket = await Socket.connect(host, port, timeout: timeout);
+    final bindAddr = sourceAddress != null
+        ? InternetAddress.tryParse(sourceAddress!)
+        : null;
+    final socket = await Socket.connect(
+      host,
+      port,
+      sourceAddress: bindAddr,
+      timeout: timeout,
+    );
     _socket = socket;
     _isConnected = true;
 

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models/console_transport_type.dart';
+import '../../domain/models/network_adapter_option.dart';
 import '../../domain/models/network_target_config.dart';
 import '../../domain/models/pacing_config.dart';
 import '../../domain/models/serial_config.dart';
@@ -19,6 +20,10 @@ class TopControlBar extends StatefulWidget {
     required this.selectedPort,
     required this.onPortChanged,
     required this.onRefreshPorts,
+    required this.availableAdapters,
+    required this.selectedAdapter,
+    required this.onAdapterChanged,
+    required this.onRefreshAdapters,
     required this.serialConfig,
     required this.networkConfig,
     required this.onHostChanged,
@@ -49,6 +54,10 @@ class TopControlBar extends StatefulWidget {
   final SerialPortInfo? selectedPort;
   final ValueChanged<SerialPortInfo?> onPortChanged;
   final VoidCallback onRefreshPorts;
+  final List<NetworkAdapterOption> availableAdapters;
+  final NetworkAdapterOption? selectedAdapter;
+  final ValueChanged<NetworkAdapterOption?> onAdapterChanged;
+  final VoidCallback onRefreshAdapters;
   final SerialConfig serialConfig;
   final NetworkTargetConfig networkConfig;
   final ValueChanged<String> onHostChanged;
@@ -301,6 +310,49 @@ class _TopControlBarState extends State<TopControlBar> {
                           ),
                         ),
                         const SizedBox(width: 6),
+                        SizedBox(
+                          width: 170,
+                          child: _CompactDropdown<NetworkAdapterOption?>(
+                            isExpanded: true,
+                            value: widget.selectedAdapter != null &&
+                                    widget.availableAdapters
+                                        .contains(widget.selectedAdapter)
+                                ? widget.selectedAdapter
+                                : null,
+                            enabled: !widget.isConnected && !widget.isDemoMode,
+                            items: [
+                              const DropdownMenuItem<NetworkAdapterOption?>(
+                                value: null,
+                                child: Text(
+                                  'Auto (OS Route)',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ...widget.availableAdapters.map(
+                                (a) => DropdownMenuItem<NetworkAdapterOption?>(
+                                  value: a,
+                                  child: Text(
+                                    a.displayLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: widget.onAdapterChanged,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        IconButton(
+                          onPressed: widget.isConnected || widget.isDemoMode
+                              ? null
+                              : widget.onRefreshAdapters,
+                          icon: Icon(
+                            Icons.refresh,
+                            size: 17,
+                            color: AppTheme.textSecondary,
+                          ),
+                          tooltip: 'Refresh Network Interfaces',
+                        ),
                       ],
                       _BarPillButton(
                         icon: Icons.tune,

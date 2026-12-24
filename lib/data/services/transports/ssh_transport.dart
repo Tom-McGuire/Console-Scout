@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:console_scout/data/services/transports/console_transport.dart';
@@ -11,12 +12,14 @@ class SshTransport implements ConsoleTransport {
     this.port = 22,
     required this.username,
     required this.password,
+    this.sourceAddress,
   });
 
   final String host;
   final int port;
   final String username;
   final String password;
+  final String? sourceAddress;
 
   final StreamController<Uint8List> _rxController =
       StreamController<Uint8List>.broadcast();
@@ -54,7 +57,14 @@ class SshTransport implements ConsoleTransport {
       return;
     }
 
-    final socket = await SSHSocket.connect(host, port);
+    final bindAddr = sourceAddress != null
+        ? InternetAddress.tryParse(sourceAddress!)
+        : null;
+    final SSHSocket socket = bindAddr != null
+        ? _BoundSshSocket(
+            await Socket.connect(host, port, sourceAddress: bindAddr),
+          )
+        : await SSHSocket.connect(host, port);
     final client = SSHClient(
       socket,
       username: username,
@@ -144,4 +154,28 @@ class SshTransport implements ConsoleTransport {
     await _rxController.close();
     await _errorController.close();
   }
+}
+
+class _BoundSshSocket implements SSHSocket {
+  _BoundSshSocket(this._socket);
+
+  final Socket _socket;
+
+  @override
+  Stream<Uint8List> get stream => _socket;
+
+  @override
+  StreamSink<List<int>> get sink => _socket;
+
+  @override
+  Future<void> get done => _socket.done;
+
+  @override
+  Future<void> close() => _socket.close();
+
+  @override
+  void destroy() => _socket.destroy();
+
+  @override
+  Future<void> flush() => _socket.flush();
 }

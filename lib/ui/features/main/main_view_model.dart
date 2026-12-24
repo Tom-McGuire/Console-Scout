@@ -22,6 +22,8 @@ import '../../../data/services/transports/udp_transport.dart';
 import '../../../domain/models/console_entry.dart';
 import '../../../domain/models/console_macro.dart';
 import '../../../domain/models/console_transport_type.dart';
+import '../../../domain/models/launch_adapter_config.dart';
+import '../../../domain/models/network_adapter_option.dart';
 import '../../../domain/models/network_target_config.dart';
 import '../../../domain/models/pacing_config.dart';
 import '../../../domain/models/pacing_progress.dart';
@@ -33,9 +35,13 @@ class MainViewModel extends ChangeNotifier {
     SerialPortDiscovery? portDiscovery,
     MacroRepository? macroRepository,
     SessionLogService? sessionLogService,
+    this.initialAdapterConfig,
+    Future<List<NetworkAdapterOption>> Function()? adapterDiscovery,
   })  : _portDiscovery = portDiscovery ?? SerialPortDiscovery(),
         _macroRepository = macroRepository ?? MacroRepository(),
-        _sessionLogService = sessionLogService ?? SessionLogService() {
+        _sessionLogService = sessionLogService ?? SessionLogService(),
+        _adapterDiscovery =
+            adapterDiscovery ?? NetworkAdapterOption.discoverAdapters {
     _transmitter = PacedTransmitterService(
       onTxBytes: _handleTxBytes,
     );
@@ -51,6 +57,8 @@ class MainViewModel extends ChangeNotifier {
   final SerialPortDiscovery _portDiscovery;
   final MacroRepository _macroRepository;
   final SessionLogService _sessionLogService;
+  final LaunchAdapterConfig? initialAdapterConfig;
+  final Future<List<NetworkAdapterOption>> Function() _adapterDiscovery;
   late final PacedTransmitterService _transmitter;
 
   StreamSubscription<PacingProgress>? _progressSub;
@@ -64,6 +72,9 @@ class MainViewModel extends ChangeNotifier {
   ConsoleTransportType _transportType = ConsoleTransportType.serial;
   List<SerialPortInfo> _availablePorts = const [];
   SerialPortInfo? _selectedPort;
+  List<NetworkAdapterOption> _availableAdapters = const [];
+  NetworkAdapterOption? _selectedAdapter;
+  bool _appliedInitialAdapter = false;
   SerialConfig _serialConfig = SerialConfig.preset9600;
   NetworkTargetConfig _networkConfig = const NetworkTargetConfig();
   PacingConfig _pacingConfig = const PacingConfig();
@@ -94,6 +105,8 @@ class MainViewModel extends ChangeNotifier {
   ConsoleTransportType get transportType => _transportType;
   List<SerialPortInfo> get availablePorts => _availablePorts;
   SerialPortInfo? get selectedPort => _selectedPort;
+  List<NetworkAdapterOption> get availableAdapters => _availableAdapters;
+  NetworkAdapterOption? get selectedAdapter => _selectedAdapter;
   SerialConfig get serialConfig => _serialConfig;
   NetworkTargetConfig get networkConfig => _networkConfig;
   PacingConfig get pacingConfig => _pacingConfig;
@@ -121,7 +134,9 @@ class MainViewModel extends ChangeNotifier {
       final port = _selectedPort?.portName ?? 'No Port';
       return '$port @ ${_serialConfig.shortLabel}';
     }
-    return '${_transportType.label} ${_networkConfig.displayEndpoint}';
+    final adapter = _selectedAdapter;
+    final via = adapter != null ? ' via ${adapter.name}' : '';
+    return '${_transportType.label} ${_networkConfig.displayEndpoint}$via';
   }
 
   List<ConsoleEntry> get filteredEntries {
@@ -134,8 +149,36 @@ class MainViewModel extends ChangeNotifier {
 
   Future<void> _init() async {
     await refreshPorts();
+    await refreshNetworkAdapters();
     await _loadMacros();
     await _loadHistory();
+  }
+
+  Future<void> refreshNetworkAdapters() async {
+    try {
+      final adapters = await _adapterDiscovery();
+      _availableAdapters = adapters;
+      if (!_appliedInitialAdapter) {
+        _appliedInitialAdapter = true;
+        final initial = initialAdapterConfig;
+        if (initial != null && initial.hasAdapterOverride) {
+          _selectedAdapter = initial.matchAdapter(adapters);
+        }
+      } else if (_selectedAdapter != null &&
+          !adapters.contains(_selectedAdapter)) {
+        _selectedAdapter = null;
+      }
+      notifyListeners();
+    } catch (_) {
+      _availableAdapters = const [];
+      notifyListeners();
+    }
+  }
+
+  void selectNetworkAdapter(NetworkAdapterOption? adapter) {
+    if (_isConnected) return;
+    _selectedAdapter = adapter;
+    notifyListeners();
   }
 
   Future<void> refreshPorts() async {
@@ -307,16 +350,19 @@ class MainViewModel extends ChangeNotifier {
         return TcpTransport(
           host: _networkConfig.host,
           port: _networkConfig.port,
+          sourceAddress: _selectedAdapter?.ipAddress,
         );
       case ConsoleTransportType.udp:
         return UdpTransport(
           host: _networkConfig.host,
           port: _networkConfig.port,
+          sourceAddress: _selectedAdapter?.ipAddress,
         );
       case ConsoleTransportType.telnet:
         return TelnetTransport(
           host: _networkConfig.host,
           port: _networkConfig.port,
+          sourceAddress: _selectedAdapter?.ipAddress,
         );
       case ConsoleTransportType.ssh:
         return SshTransport(
@@ -324,6 +370,7 @@ class MainViewModel extends ChangeNotifier {
           port: _networkConfig.port,
           username: _networkConfig.username,
           password: _networkConfig.password,
+          sourceAddress: _selectedAdapter?.ipAddress,
         );
       case ConsoleTransportType.demo:
         return DemoConsoleTransport();

@@ -9,11 +9,13 @@ class TcpTransport implements ConsoleTransport {
   TcpTransport({
     required this.host,
     required this.port,
+    this.sourceAddress,
     this.timeout = const Duration(seconds: 5),
   });
 
   final String host;
   final int port;
+  final String? sourceAddress;
   final Duration timeout;
 
   final StreamController<Uint8List> _rxController =
@@ -50,7 +52,15 @@ class TcpTransport implements ConsoleTransport {
       return;
     }
 
-    final socket = await Socket.connect(host, port, timeout: timeout);
+    final bindAddr = sourceAddress != null
+        ? InternetAddress.tryParse(sourceAddress!)
+        : null;
+    final socket = await Socket.connect(
+      host,
+      port,
+      sourceAddress: bindAddr,
+      timeout: timeout,
+    );
     _socket = socket;
     _isConnected = true;
 

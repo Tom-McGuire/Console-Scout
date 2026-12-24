@@ -219,5 +219,42 @@ void main() {
       expect(utf8.decode(receivedDatagrams.first), 'PING\r\n');
       expect(utf8.decode(rxBytes), 'ACK');
     });
+
+    test('binds explicit sourceAddress on loopback and sends/receives', () async {
+      final server = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final received = Completer<Uint8List>();
+      final serverSub = server.listen((event) {
+        if (event == RawSocketEvent.read) {
+          final dg = server.receive();
+          if (dg != null) {
+            if (!received.isCompleted) received.complete(Uint8List.fromList(dg.data));
+            server.send(utf8.encode('OK'), dg.address, dg.port);
+          }
+        }
+      });
+
+      final udp = UdpTransport(
+        host: '127.0.0.1',
+        port: server.port,
+        sourceAddress: '127.0.0.1',
+      );
+      final reply = Completer<String>();
+      final rxSub = udp.rxStream.listen((data) {
+        if (!reply.isCompleted) reply.complete(utf8.decode(data));
+      });
+
+      addTearDown(() async {
+        await rxSub.cancel();
+        await udp.dispose();
+        await serverSub.cancel();
+        server.close();
+      });
+
+      await udp.connect();
+      await udp.writeBytes(Uint8List.fromList(utf8.encode('HELLO')));
+
+      expect(utf8.decode(await received.future.timeout(const Duration(seconds: 2))), 'HELLO');
+      expect(await reply.future.timeout(const Duration(seconds: 2)), 'OK');
+    });
   });
 }

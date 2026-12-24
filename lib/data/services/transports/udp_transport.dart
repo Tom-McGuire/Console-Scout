@@ -9,11 +9,13 @@ class UdpTransport implements ConsoleTransport {
   UdpTransport({
     required this.host,
     required this.port,
+    this.sourceAddress,
     this.localPort = 0,
   });
 
   final String host;
   final int port;
+  final String? sourceAddress;
   final int localPort;
 
   final StreamController<Uint8List> _rxController =
@@ -63,9 +65,15 @@ class UdpTransport implements ConsoleTransport {
       remoteAddress = resolved.first;
     }
 
-    final bindAddress = remoteAddress.type == InternetAddressType.IPv6
-        ? InternetAddress.anyIPv6
-        : InternetAddress.anyIPv4;
+    final parsedSource = sourceAddress != null
+        ? InternetAddress.tryParse(sourceAddress!)
+        : null;
+    final bindAddress = (parsedSource != null &&
+            parsedSource.type == remoteAddress.type)
+        ? parsedSource
+        : (remoteAddress.type == InternetAddressType.IPv6
+            ? InternetAddress.anyIPv6
+            : InternetAddress.anyIPv4);
 
     final socket = await RawDatagramSocket.bind(bindAddress, localPort);
     socket.broadcastEnabled = true;
