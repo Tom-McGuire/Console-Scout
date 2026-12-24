@@ -36,6 +36,9 @@ class TcpTransport implements ConsoleTransport {
   bool get isConnected => _isConnected;
 
   @override
+  bool get isDatagram => false;
+
+  @override
   String get displayEndpoint => '$host:$port';
 
   @override

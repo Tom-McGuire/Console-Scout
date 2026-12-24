@@ -4,6 +4,7 @@ abstract class ConsoleTransport {
   Stream<Uint8List> get rxStream;
   Stream<String> get errorStream;
   bool get isConnected;
+  bool get isDatagram => false;
   String get displayEndpoint;
 
   Future<void> connect();

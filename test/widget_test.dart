@@ -113,4 +113,38 @@ void main() {
     expect(portDecoratorRect.bottom, telnetDropdownRect.bottom);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('UDP transport is selectable with default port 5000 and 32px inputs', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const ConsoleScoutApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Serial'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('UDP').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, '192.168.1.1'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '5000'), findsOneWidget);
+
+    final hostRect = tester.getRect(
+      find.descendant(
+        of: find.widgetWithText(TextField, '192.168.1.1'),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    final portRect = tester.getRect(
+      find.descendant(
+        of: find.widgetWithText(TextField, '5000'),
+        matching: find.byType(InputDecorator),
+      ),
+    );
+    expect(hostRect.height, 32.0);
+    expect(portRect.height, 32.0);
+    expect(tester.takeException(), isNull);
+  });
 }

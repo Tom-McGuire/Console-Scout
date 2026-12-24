@@ -39,6 +39,9 @@ class DemoConsoleTransport implements ConsoleTransport {
   bool get isConnected => _isConnected;
 
   @override
+  bool get isDatagram => false;
+
+  @override
   String get displayEndpoint => 'Demo Switch + Projector (9600 8N1)';
 
   String get _prompt => switch (_mode) {

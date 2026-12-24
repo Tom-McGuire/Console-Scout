@@ -40,6 +40,9 @@ class SshTransport implements ConsoleTransport {
   bool get isConnected => _isConnected;
 
   @override
+  bool get isDatagram => false;
+
+  @override
   String get displayEndpoint => '$username@$host:$port';
 
   @override

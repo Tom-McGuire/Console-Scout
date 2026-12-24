@@ -18,6 +18,7 @@ import '../../../data/services/transports/serial_transport.dart';
 import '../../../data/services/transports/ssh_transport.dart';
 import '../../../data/services/transports/tcp_transport.dart';
 import '../../../data/services/transports/telnet_transport.dart';
+import '../../../data/services/transports/udp_transport.dart';
 import '../../../domain/models/console_entry.dart';
 import '../../../domain/models/console_macro.dart';
 import '../../../domain/models/console_transport_type.dart';
@@ -160,14 +161,18 @@ class MainViewModel extends ChangeNotifier {
   void setTransportType(ConsoleTransportType type) {
     if (_isConnected || _transportType == type) return;
     _transportType = type;
-    if (type == ConsoleTransportType.tcp && _networkConfig.port == 23 ||
-        type == ConsoleTransportType.tcp && _networkConfig.port == 22) {
+    const defaultPorts = {22, 23, 4352, 5000};
+    if (type == ConsoleTransportType.tcp &&
+        defaultPorts.contains(_networkConfig.port)) {
       _networkConfig = _networkConfig.copyWith(port: 4352);
+    } else if (type == ConsoleTransportType.udp &&
+        defaultPorts.contains(_networkConfig.port)) {
+      _networkConfig = _networkConfig.copyWith(port: 5000);
     } else if (type == ConsoleTransportType.telnet &&
-        (_networkConfig.port == 22 || _networkConfig.port == 4352)) {
+        defaultPorts.contains(_networkConfig.port)) {
       _networkConfig = _networkConfig.copyWith(port: 23);
     } else if (type == ConsoleTransportType.ssh &&
-        (_networkConfig.port == 23 || _networkConfig.port == 4352)) {
+        defaultPorts.contains(_networkConfig.port)) {
       _networkConfig = _networkConfig.copyWith(port: 22);
     }
     notifyListeners();
@@ -300,6 +305,11 @@ class MainViewModel extends ChangeNotifier {
         return SerialTransport(portName: port.portName, config: _serialConfig);
       case ConsoleTransportType.tcp:
         return TcpTransport(
+          host: _networkConfig.host,
+          port: _networkConfig.port,
+        );
+      case ConsoleTransportType.udp:
+        return UdpTransport(
           host: _networkConfig.host,
           port: _networkConfig.port,
         );

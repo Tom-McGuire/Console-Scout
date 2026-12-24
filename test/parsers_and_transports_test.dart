@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:console_scout/data/services/paced_transmitter_service.dart';
 import 'package:console_scout/data/services/session_log_service.dart';
 import 'package:console_scout/data/services/transports/demo_console_transport.dart';
 import 'package:console_scout/data/services/transports/telnet_transport.dart';
+import 'package:console_scout/data/services/transports/udp_transport.dart';
 import 'package:console_scout/domain/models/console_entry.dart';
+import 'package:console_scout/domain/models/pacing_config.dart';
 import 'package:console_scout/domain/models/serial_config.dart';
 import 'package:console_scout/domain/models/serial_port_info.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,6 +161,63 @@ void main() {
       expect(csvOut, startsWith('id,timestamp,direction,text,hex\n'));
       expect(csvOut, contains('"RX"'));
       expect(csvOut, contains('"OK, ""ready"""'));
+    });
+  });
+
+  group('UdpTransport', () {
+    test('sends whole datagram via PacedTransmitterService and receives echoed reply', () async {
+      final server = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final receivedDatagrams = <Uint8List>[];
+      final serverReady = Completer<void>();
+
+      final serverSub = server.listen((event) {
+        if (event == RawSocketEvent.read) {
+          final dg = server.receive();
+          if (dg != null) {
+            receivedDatagrams.add(Uint8List.fromList(dg.data));
+            server.send(utf8.encode('ACK'), dg.address, dg.port);
+            if (!serverReady.isCompleted) serverReady.complete();
+          }
+        }
+      });
+
+      final udp = UdpTransport(host: '127.0.0.1', port: server.port);
+      final rxBytes = <int>[];
+      final rxDone = Completer<void>();
+      final rxSub = udp.rxStream.listen((data) {
+        rxBytes.addAll(data);
+        if (!rxDone.isCompleted) rxDone.complete();
+      });
+
+      final transmitter = PacedTransmitterService()..attachTransport(udp);
+
+      addTearDown(() async {
+        transmitter.dispose();
+        await rxSub.cancel();
+        await udp.dispose();
+        await serverSub.cancel();
+        server.close();
+      });
+
+      await udp.connect();
+      expect(udp.isConnected, isTrue);
+      expect(udp.isDatagram, isTrue);
+      expect(udp.displayEndpoint, 'udp://127.0.0.1:${server.port}');
+
+      await transmitter.sendCommand(
+        'PING',
+        const PacingConfig(
+          interCharDelayMs: 10,
+          lineEnding: LineEnding.crlf,
+        ),
+      );
+
+      await serverReady.future.timeout(const Duration(seconds: 2));
+      await rxDone.future.timeout(const Duration(seconds: 2));
+
+      expect(receivedDatagrams, hasLength(1));
+      expect(utf8.decode(receivedDatagrams.first), 'PING\r\n');
+      expect(utf8.decode(rxBytes), 'ACK');
     });
   });
 }

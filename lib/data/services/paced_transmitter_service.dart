@@ -237,6 +237,28 @@ class PacedTransmitterService {
     required int currentLine,
     required int totalLines,
   }) async {
+    if (bytes.isEmpty) return;
+
+    if (_transport?.isDatagram == true) {
+      if (_isAborted || _disposed) return;
+      await _waitIfPaused();
+      if (_isAborted || _disposed) return;
+
+      await _writeBytes(bytes);
+      _onTxChunk?.call(bytes);
+      _emitProgress(
+        PacingProgress(
+          isRunning: true,
+          isPaused: _isPaused,
+          currentLine: currentLine,
+          totalLines: totalLines,
+          currentByte: bytes.length,
+          totalBytes: bytes.length,
+        ),
+      );
+      return;
+    }
+
     for (var i = 0; i < bytes.length; i++) {
       if (_isAborted || _disposed) break;
       await _waitIfPaused();
