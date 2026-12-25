@@ -9,6 +9,7 @@ import '../../domain/models/pacing_config.dart';
 
 class MacroRepository {
   static const String _fileName = 'console_macros.json';
+  static const String _groupsFileName = 'macro_groups.json';
   static const int _maxImportLength = 1024 * 1024; // 1 MiB safety limit
 
   static List<ConsoleMacro> defaultMacros() {
@@ -96,12 +97,96 @@ class MacroRepository {
         hexEscape: true,
         lineEnding: LineEnding.none,
       ),
+      // OSC Show Control
+      ConsoleMacro(
+        id: 'osc-qlab-go',
+        group: 'OSC Show Control',
+        name: 'QLab Go',
+        command: '/go',
+        lineEnding: LineEnding.none,
+      ),
+      ConsoleMacro(
+        id: 'osc-qlab-panic',
+        group: 'OSC Show Control',
+        name: 'QLab Panic',
+        command: '/panic',
+        lineEnding: LineEnding.none,
+      ),
+      ConsoleMacro(
+        id: 'osc-eos-go',
+        group: 'OSC Show Control',
+        name: 'ETC Eos Go',
+        command: '/eos/key/go_0 1',
+        lineEnding: LineEnding.none,
+      ),
+      ConsoleMacro(
+        id: 'osc-eos-ping',
+        group: 'OSC Show Control',
+        name: 'ETC Eos Ping',
+        command: '/eos/ping',
+        lineEnding: LineEnding.none,
+      ),
+      ConsoleMacro(
+        id: 'osc-audio-fader-0db',
+        group: 'OSC Show Control',
+        name: 'Audio Fader 0 dB',
+        command: '/ch/01/mix/fader 0.75',
+        lineEnding: LineEnding.none,
+      ),
+      ConsoleMacro(
+        id: 'osc-audio-mute-ch1',
+        group: 'OSC Show Control',
+        name: 'Mute Channel 1',
+        command: '/ch/01/mix/on 0',
+        lineEnding: LineEnding.none,
+      ),
     ];
   }
 
   Future<File> _macrosFile() async {
     final dir = await getApplicationSupportDirectory();
     return File(p.join(dir.path, _fileName));
+  }
+
+  Future<File> _groupsFile() async {
+    final dir = await getApplicationSupportDirectory();
+    return File(p.join(dir.path, _groupsFileName));
+  }
+
+  Future<List<String>> loadMacroGroups() async {
+    try {
+      final file = await _groupsFile();
+      if (!await file.exists()) {
+        return const [];
+      }
+      final raw = await file.readAsString();
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final groups = <String>[];
+      final seen = <String>{};
+      for (final item in decoded) {
+        if (item is String) {
+          final trimmed = item.trim();
+          if (trimmed.isNotEmpty && seen.add(trimmed.toLowerCase())) {
+            groups.add(trimmed);
+          }
+        }
+      }
+      return groups;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveMacroGroups(List<String> groups) async {
+    try {
+      final file = await _groupsFile();
+      await file.parent.create(recursive: true);
+      await file.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(groups),
+        flush: true,
+      );
+    } catch (_) {}
   }
 
   Future<List<ConsoleMacro>> loadMacros() async {

@@ -41,6 +41,9 @@ class TcpTransport implements ConsoleTransport {
   bool get isDatagram => false;
 
   @override
+  bool get isOsc => false;
+
+  @override
   String get displayEndpoint => '$host:$port';
 
   @override

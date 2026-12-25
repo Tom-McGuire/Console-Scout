@@ -73,44 +73,25 @@ void main() {
         matching: find.byType(Container),
       ).first,
     );
-    final hostFieldRect = tester.getRect(
+    final hostBoxRect = tester.getRect(
       find.ancestor(
         of: find.widgetWithText(TextField, '192.168.1.1'),
-        matching: find.byType(SizedBox),
+        matching: find.byType(Container),
       ).first,
     );
-    final portFieldRect = tester.getRect(
+    final portBoxRect = tester.getRect(
       find.ancestor(
         of: find.widgetWithText(TextField, '23'),
-        matching: find.byType(SizedBox),
+        matching: find.byType(Container),
       ).first,
     );
 
-    expect(hostFieldRect.height, 32.0);
-    expect(portFieldRect.height, 32.0);
-    expect(hostFieldRect.top, telnetDropdownRect.top);
-    expect(hostFieldRect.bottom, telnetDropdownRect.bottom);
-    expect(portFieldRect.top, telnetDropdownRect.top);
-    expect(portFieldRect.bottom, telnetDropdownRect.bottom);
-
-    final hostDecoratorRect = tester.getRect(
-      find.descendant(
-        of: find.widgetWithText(TextField, '192.168.1.1'),
-        matching: find.byType(InputDecorator),
-      ),
-    );
-    final portDecoratorRect = tester.getRect(
-      find.descendant(
-        of: find.widgetWithText(TextField, '23'),
-        matching: find.byType(InputDecorator),
-      ),
-    );
-    expect(hostDecoratorRect.height, 32.0);
-    expect(portDecoratorRect.height, 32.0);
-    expect(hostDecoratorRect.top, telnetDropdownRect.top);
-    expect(hostDecoratorRect.bottom, telnetDropdownRect.bottom);
-    expect(portDecoratorRect.top, telnetDropdownRect.top);
-    expect(portDecoratorRect.bottom, telnetDropdownRect.bottom);
+    expect(hostBoxRect.height, 32.0);
+    expect(portBoxRect.height, 32.0);
+    expect(hostBoxRect.top, telnetDropdownRect.top);
+    expect(hostBoxRect.bottom, telnetDropdownRect.bottom);
+    expect(portBoxRect.top, telnetDropdownRect.top);
+    expect(portBoxRect.bottom, telnetDropdownRect.bottom);
     expect(tester.takeException(), isNull);
   });
 
@@ -131,20 +112,30 @@ void main() {
     expect(find.widgetWithText(TextField, '192.168.1.1'), findsOneWidget);
     expect(find.widgetWithText(TextField, '5000'), findsOneWidget);
 
+    final udpDropdownRect = tester.getRect(
+      find.ancestor(
+        of: find.text('UDP'),
+        matching: find.byType(Container),
+      ).first,
+    );
     final hostRect = tester.getRect(
-      find.descendant(
+      find.ancestor(
         of: find.widgetWithText(TextField, '192.168.1.1'),
-        matching: find.byType(InputDecorator),
-      ),
+        matching: find.byType(Container),
+      ).first,
     );
     final portRect = tester.getRect(
-      find.descendant(
+      find.ancestor(
         of: find.widgetWithText(TextField, '5000'),
-        matching: find.byType(InputDecorator),
-      ),
+        matching: find.byType(Container),
+      ).first,
     );
     expect(hostRect.height, 32.0);
     expect(portRect.height, 32.0);
+    expect(hostRect.top, udpDropdownRect.top);
+    expect(hostRect.bottom, udpDropdownRect.bottom);
+    expect(portRect.top, udpDropdownRect.top);
+    expect(portRect.bottom, udpDropdownRect.bottom);
 
     expect(find.text('Auto (OS Route)'), findsOneWidget);
     final nicDropdownRect = tester.getRect(
@@ -154,6 +145,103 @@ void main() {
       ).first,
     );
     expect(nicDropdownRect.height, 32.0);
+    expect(nicDropdownRect.top, udpDropdownRect.top);
+    expect(nicDropdownRect.bottom, udpDropdownRect.bottom);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Macro groups start collapsed and new macro groups can be added', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const ConsoleScoutApp());
+    await tester.pumpAndSettle();
+
+    // Wait briefly if default macros load asynchronously from fallback
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+
+    // If default macros are present, ensure their group starts collapsed
+    if (find.text('Cisco Switch (5)').evaluate().isNotEmpty) {
+      expect(find.text('Stage'), findsNothing);
+      await tester.tap(find.text('Cisco Switch (5)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stage'), findsWidgets);
+    }
+
+    // Create a new empty macro group via the sidebar header button
+    await tester.tap(find.byTooltip('New Macro Group'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New Macro Group'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'Lighting Consoles');
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    // New group starts collapsed as "Lighting Consoles (0)"
+    expect(find.text('Lighting Consoles (0)'), findsOneWidget);
+    expect(find.text('No macros in this group'), findsNothing);
+
+    // Expanding shows the empty-state hint and delete group action
+    await tester.tap(find.text('Lighting Consoles (0)'));
+    await tester.pumpAndSettle();
+    expect(find.text('No macros in this group'), findsOneWidget);
+    expect(find.text('Delete Group'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('OSC transport is selectable with default port 8000 and 32px controls', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(const ConsoleScoutApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Serial'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OSC').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, '192.168.1.1'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '8000'), findsOneWidget);
+    expect(find.text('Auto (OS Route)'), findsOneWidget);
+
+    final oscDropdownRect = tester.getRect(
+      find.ancestor(
+        of: find.text('OSC'),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final hostRect = tester.getRect(
+      find.ancestor(
+        of: find.widgetWithText(TextField, '192.168.1.1'),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final portRect = tester.getRect(
+      find.ancestor(
+        of: find.widgetWithText(TextField, '8000'),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final nicRect = tester.getRect(
+      find.ancestor(
+        of: find.text('Auto (OS Route)'),
+        matching: find.byType(Container),
+      ).first,
+    );
+    expect(hostRect.height, 32.0);
+    expect(portRect.height, 32.0);
+    expect(nicRect.height, 32.0);
+    expect(hostRect.top, oscDropdownRect.top);
+    expect(portRect.top, oscDropdownRect.top);
+    expect(nicRect.top, oscDropdownRect.top);
     expect(tester.takeException(), isNull);
   });
 }

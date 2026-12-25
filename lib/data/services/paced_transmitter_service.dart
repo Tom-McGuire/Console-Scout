@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../../domain/models/pacing_config.dart';
 import '../../domain/models/pacing_progress.dart';
 import 'hex_escape_parser.dart';
+import 'osc_codec.dart';
 import 'transports/console_transport.dart';
 
 class PacedTransmitterService {
@@ -95,14 +96,19 @@ class PacedTransmitterService {
     _isAborted = false;
     _isPaused = false;
 
-    final payload = HexEscapeParser.parse(
-      command,
-      hexEscapeEnabled: config.hexEscapeEnabled,
-    );
-    final ending = config.lineEnding.bytes;
-    final allBytes = Uint8List(payload.length + ending.length)
-      ..setRange(0, payload.length, payload)
-      ..setRange(payload.length, payload.length + ending.length, ending);
+    final Uint8List allBytes;
+    if (_transport?.isOsc == true && !config.hexEscapeEnabled) {
+      allBytes = OscCodec.encodeLine(command);
+    } else {
+      final payload = HexEscapeParser.parse(
+        command,
+        hexEscapeEnabled: config.hexEscapeEnabled,
+      );
+      final ending = config.lineEnding.bytes;
+      allBytes = Uint8List(payload.length + ending.length)
+        ..setRange(0, payload.length, payload)
+        ..setRange(payload.length, payload.length + ending.length, ending);
+    }
 
     _emitProgress(
       PacingProgress(
@@ -153,14 +159,19 @@ class PacedTransmitterService {
         await _waitIfPaused();
         if (_isAborted || _disposed) break;
 
-        final payload = HexEscapeParser.parse(
-          lines[lineIndex],
-          hexEscapeEnabled: config.hexEscapeEnabled,
-        );
-        final ending = config.lineEnding.bytes;
-        final lineBytes = Uint8List(payload.length + ending.length)
-          ..setRange(0, payload.length, payload)
-          ..setRange(payload.length, payload.length + ending.length, ending);
+        final Uint8List lineBytes;
+        if (_transport?.isOsc == true && !config.hexEscapeEnabled) {
+          lineBytes = OscCodec.encodeLine(lines[lineIndex]);
+        } else {
+          final payload = HexEscapeParser.parse(
+            lines[lineIndex],
+            hexEscapeEnabled: config.hexEscapeEnabled,
+          );
+          final ending = config.lineEnding.bytes;
+          lineBytes = Uint8List(payload.length + ending.length)
+            ..setRange(0, payload.length, payload)
+            ..setRange(payload.length, payload.length + ending.length, ending);
+        }
 
         await _sendPacedBytes(
           lineBytes,

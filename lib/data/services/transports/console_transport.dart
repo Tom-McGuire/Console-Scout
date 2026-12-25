@@ -5,6 +5,7 @@ abstract class ConsoleTransport {
   Stream<String> get errorStream;
   bool get isConnected;
   bool get isDatagram => false;
+  bool get isOsc => false;
   String get displayEndpoint;
 
   Future<void> connect();

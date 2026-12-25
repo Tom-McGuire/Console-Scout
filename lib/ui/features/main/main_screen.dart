@@ -151,8 +151,65 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  void _openAddMacroDialog(MainViewModel vm) {
-    final groupController = TextEditingController(text: 'Custom');
+  static const String _newGroupSentinel = '__new_group__';
+
+  void _openAddGroupDialog(MainViewModel vm) {
+    final controller = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'New Macro Group',
+          style: TextStyle(color: AppTheme.textPrimary, fontSize: 16),
+        ),
+        content: SizedBox(
+          width: 340,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Group Name',
+              hintText: 'e.g., Lighting Consoles',
+            ),
+            onSubmitted: (_) {
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              vm.addMacroGroup(name);
+              Navigator.of(ctx).pop();
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              vm.addMacroGroup(name);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openAddMacroDialog(MainViewModel vm, {String? initialGroup}) {
+    final existingGroups = vm.macroGroups;
+    String selectedGroup;
+    if (initialGroup != null && existingGroups.contains(initialGroup)) {
+      selectedGroup = initialGroup;
+    } else if (existingGroups.isNotEmpty) {
+      selectedGroup = existingGroups.first;
+    } else {
+      selectedGroup = _newGroupSentinel;
+    }
+
+    final newGroupController = TextEditingController();
     final nameController = TextEditingController();
     final cmdController = TextEditingController();
     var hexEscape = false;
@@ -171,10 +228,35 @@ class _MainScreenState extends State<MainScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
-                  controller: groupController,
+                DropdownButtonFormField<String>(
+                  initialValue: selectedGroup,
                   decoration: const InputDecoration(labelText: 'Group'),
+                  items: [
+                    ...existingGroups.map(
+                      (g) => DropdownMenuItem(value: g, child: Text(g)),
+                    ),
+                    const DropdownMenuItem(
+                      value: _newGroupSentinel,
+                      child: Text('+ New Group...'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setDialogState(() => selectedGroup = v);
+                    }
+                  },
                 ),
+                if (selectedGroup == _newGroupSentinel) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: newGroupController,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'New Group Name',
+                      hintText: 'e.g., Lighting Consoles',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   controller: nameController,
@@ -231,12 +313,16 @@ class _MainScreenState extends State<MainScreen> {
                 final name = nameController.text.trim();
                 final cmd = cmdController.text;
                 if (name.isEmpty) return;
+                final resolvedGroup = selectedGroup == _newGroupSentinel
+                    ? (newGroupController.text.trim().isEmpty
+                        ? 'Custom'
+                        : newGroupController.text.trim())
+                    : selectedGroup;
+                vm.addMacroGroup(resolvedGroup);
                 vm.addMacro(
                   ConsoleMacro(
                     id: 'macro_${DateTime.now().microsecondsSinceEpoch}',
-                    group: groupController.text.trim().isEmpty
-                        ? 'Custom'
-                        : groupController.text.trim(),
+                    group: resolvedGroup,
                     name: name,
                     command: cmd,
                     hexEscape: hexEscape,
@@ -372,6 +458,7 @@ class _MainScreenState extends State<MainScreen> {
                     KeyedSubtree(
                       key: _macroSidebarKey,
                       child: MacroSidebar(
+                        groups: vm.macroGroups,
                         macros: vm.macros,
                         isConnected: vm.isConnected,
                         onStageMacro: (macro) {
@@ -382,7 +469,10 @@ class _MainScreenState extends State<MainScreen> {
                         },
                         onSendMacro: vm.sendMacro,
                         onDeleteMacro: vm.deleteMacro,
-                        onAddMacro: () => _openAddMacroDialog(vm),
+                        onAddMacro: (group) =>
+                            _openAddMacroDialog(vm, initialGroup: group),
+                        onAddGroup: () => _openAddGroupDialog(vm),
+                        onDeleteEmptyGroup: vm.deleteEmptyMacroGroup,
                         onImportMacros: () => _handleImportMacros(vm),
                         onExportMacros: () => _handleExportMacros(vm),
                       ),

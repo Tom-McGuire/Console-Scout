@@ -9,10 +9,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../data/services/macro_repository.dart';
+import '../../../data/services/osc_codec.dart';
 import '../../../data/services/paced_transmitter_service.dart';
 import '../../../data/services/session_log_service.dart';
 import '../../../data/services/transports/console_transport.dart';
 import '../../../data/services/transports/demo_console_transport.dart';
+import '../../../data/services/transports/osc_transport.dart';
 import '../../../data/services/transports/serial_port_discovery.dart';
 import '../../../data/services/transports/serial_transport.dart';
 import '../../../data/services/transports/ssh_transport.dart';
@@ -98,6 +100,7 @@ class MainViewModel extends ChangeNotifier {
 
   final List<ConsoleEntry> _entries = [];
   List<ConsoleMacro> _macros = const [];
+  List<String> _customGroups = const [];
   final List<String> _commandHistory = [];
   int _historyCursor = -1;
 
@@ -127,6 +130,24 @@ class MainViewModel extends ChangeNotifier {
   int get txBytes => _txBytes;
   int get rxBytes => _rxBytes;
   List<ConsoleMacro> get macros => _macros;
+
+  List<String> get macroGroups {
+    final result = <String>[];
+    final seen = <String>{};
+    for (final macro in _macros) {
+      final g = macro.group.trim();
+      if (g.isNotEmpty && seen.add(g.toLowerCase())) {
+        result.add(g);
+      }
+    }
+    for (final g in _customGroups) {
+      final trimmed = g.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed.toLowerCase())) {
+        result.add(trimmed);
+      }
+    }
+    return result;
+  }
 
   String get endpointLabel {
     if (_isDemoMode) return 'Demo Switch & AV Console';
@@ -204,13 +225,16 @@ class MainViewModel extends ChangeNotifier {
   void setTransportType(ConsoleTransportType type) {
     if (_isConnected || _transportType == type) return;
     _transportType = type;
-    const defaultPorts = {22, 23, 4352, 5000};
+    const defaultPorts = {22, 23, 4352, 5000, 8000};
     if (type == ConsoleTransportType.tcp &&
         defaultPorts.contains(_networkConfig.port)) {
       _networkConfig = _networkConfig.copyWith(port: 4352);
     } else if (type == ConsoleTransportType.udp &&
         defaultPorts.contains(_networkConfig.port)) {
       _networkConfig = _networkConfig.copyWith(port: 5000);
+    } else if (type == ConsoleTransportType.osc &&
+        defaultPorts.contains(_networkConfig.port)) {
+      _networkConfig = _networkConfig.copyWith(port: 8000);
     } else if (type == ConsoleTransportType.telnet &&
         defaultPorts.contains(_networkConfig.port)) {
       _networkConfig = _networkConfig.copyWith(port: 23);
@@ -358,6 +382,12 @@ class MainViewModel extends ChangeNotifier {
           port: _networkConfig.port,
           sourceAddress: _selectedAdapter?.ipAddress,
         );
+      case ConsoleTransportType.osc:
+        return OscTransport(
+          host: _networkConfig.host,
+          port: _networkConfig.port,
+          sourceAddress: _selectedAdapter?.ipAddress,
+        );
       case ConsoleTransportType.telnet:
         return TelnetTransport(
           host: _networkConfig.host,
@@ -423,6 +453,22 @@ class MainViewModel extends ChangeNotifier {
   void _handleRxBytes(Uint8List bytes) {
     if (bytes.isEmpty) return;
     _rxBytes += bytes.length;
+
+    if (_transportType == ConsoleTransportType.osc) {
+      final decodedText =
+          OscCodec.tryFormat(bytes) ?? utf8.decode(bytes, allowMalformed: true);
+      _transmitter.notifyRxText(decodedText, _pacingConfig);
+      _appendEntry(
+        ConsoleEntry(
+          id: _nextEntryId++,
+          timestamp: DateTime.now(),
+          direction: ConsoleDirection.rx,
+          rawBytes: bytes,
+          text: decodedText,
+        ),
+      );
+      return;
+    }
 
     final decodedChunk = utf8.decode(bytes, allowMalformed: true);
     _transmitter.notifyRxText(decodedChunk, _pacingConfig);
@@ -498,7 +544,11 @@ class MainViewModel extends ChangeNotifier {
     if (command.isNotEmpty) {
       _recordHistory(command);
     }
-    final rawPreview = Uint8List.fromList(utf8.encode(command));
+    final rawPreview =
+        (_transportType == ConsoleTransportType.osc &&
+                !_pacingConfig.hexEscapeEnabled)
+            ? OscCodec.encodeLine(command)
+            : Uint8List.fromList(utf8.encode(command));
     _appendEntry(
       ConsoleEntry(
         id: _nextEntryId++,
@@ -625,7 +675,29 @@ class MainViewModel extends ChangeNotifier {
   // Macros
   Future<void> _loadMacros() async {
     _macros = await _macroRepository.loadMacros();
+    _customGroups = await _macroRepository.loadMacroGroups();
     notifyListeners();
+  }
+
+  Future<void> addMacroGroup(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final lower = trimmed.toLowerCase();
+    if (macroGroups.any((g) => g.toLowerCase() == lower)) return;
+    _customGroups = [..._customGroups, trimmed];
+    notifyListeners();
+    await _macroRepository.saveMacroGroups(_customGroups);
+  }
+
+  Future<void> deleteEmptyMacroGroup(String groupName) async {
+    final lower = groupName.trim().toLowerCase();
+    final hasMacros = _macros.any((m) => m.group.trim().toLowerCase() == lower);
+    if (hasMacros) return;
+    _customGroups = _customGroups
+        .where((g) => g.trim().toLowerCase() != lower)
+        .toList(growable: false);
+    notifyListeners();
+    await _macroRepository.saveMacroGroups(_customGroups);
   }
 
   Future<void> addMacro(ConsoleMacro macro) async {
@@ -646,12 +718,16 @@ class MainViewModel extends ChangeNotifier {
       hexEscapeEnabled: macro.hexEscape,
       lineEnding: macro.lineEnding,
     );
+    final rawPreview =
+        (_transportType == ConsoleTransportType.osc && !macro.hexEscape)
+            ? OscCodec.encodeLine(macro.command)
+            : Uint8List.fromList(utf8.encode(macro.command));
     _appendEntry(
       ConsoleEntry(
         id: _nextEntryId++,
         timestamp: DateTime.now(),
         direction: ConsoleDirection.tx,
-        rawBytes: Uint8List.fromList(utf8.encode(macro.command)),
+        rawBytes: rawPreview,
         text: macro.command,
       ),
     );

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Console Scout
+Comment=Line-Buffered, Character-Paced Serial & Console Terminal
+Exec=console_scout
+Icon=console-scout
+Terminal=false
+Type=Application
+Categories=Network;Utility;
+StartupWMClass=io.github.tommcguire.console_scout

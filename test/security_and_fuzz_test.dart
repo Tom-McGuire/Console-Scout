@@ -5,6 +5,7 @@ import 'package:console_scout/data/services/ansi_parser.dart';
 import 'package:console_scout/data/services/hex_dump_formatter.dart';
 import 'package:console_scout/data/services/hex_escape_parser.dart';
 import 'package:console_scout/data/services/macro_repository.dart';
+import 'package:console_scout/data/services/osc_codec.dart';
 import 'package:console_scout/data/services/transports/telnet_transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -166,6 +167,63 @@ void main() {
       expect(MacroRepository.importJson('{}'), isEmpty);
       expect(MacroRepository.importJson('123'), isEmpty);
       expect(MacroRepository.importJson('not json'), isEmpty);
+    });
+
+    test('OscCodec handles empty, truncated, oversized blobs, nested bundles, and random bytes', () {
+      final malformedPackets = <Uint8List>[
+        Uint8List(0),
+        Uint8List.fromList([0x2F]),
+        Uint8List.fromList('/a'.codeUnits), // no NUL terminator
+        Uint8List.fromList('/a\x00\x00,i\x00\x00'.codeUnits), // truncated int32
+        Uint8List.fromList([
+          ...'/b\x00\x00,b\x00\x00'.codeUnits,
+          0x7F, 0xFF, 0xFF, 0xFF, // oversized blob length
+        ]),
+        Uint8List.fromList('#bundle\x00'.codeUnits), // truncated bundle header
+        Uint8List.fromList([
+          ...'#bundle\x00'.codeUnits,
+          0, 0, 0, 0, 0, 0, 0, 1,
+          0x7F, 0xFF, 0xFF, 0xFF, // oversized element size
+        ]),
+        Uint8List.fromList([
+          ...'#bundle\x00'.codeUnits,
+          0, 0, 0, 0, 0, 0, 0, 1,
+          0xFF, 0xFF, 0xFF, 0xFF, // negative element size
+        ]),
+      ];
+
+      for (final pkt in malformedPackets) {
+        expect(() => OscCodec.decode(pkt), returnsNormally);
+        expect(() => OscCodec.tryFormat(pkt), returnsNormally);
+      }
+
+      // Deeply nested bundle
+      var nested = OscCodec.encodeLine('/deep');
+      for (var i = 0; i < 10; i++) {
+        final len = ByteData(4)..setInt32(0, nested.length, Endian.big);
+        final b = BytesBuilder(copy: false)
+          ..add('#bundle\x00'.codeUnits)
+          ..add(Uint8List(8))
+          ..add(len.buffer.asUint8List())
+          ..add(nested);
+        nested = b.toBytes();
+      }
+      expect(() => OscCodec.decode(nested), returnsNormally);
+
+      // Random binary fuzz packets
+      final rng = Random(2026);
+      for (var i = 0; i < 200; i++) {
+        final len = rng.nextInt(96);
+        final data = Uint8List.fromList(
+          List<int>.generate(len, (_) => rng.nextInt(256)),
+        );
+        expect(() => OscCodec.decode(data), returnsNormally);
+      }
+
+      // Fuzz encoder inputs
+      for (final s in ['', '   ', '"unterminated', r'\/\', 'i:notanint', 'f:NaN', '999999999999999999999']) {
+        expect(() => OscCodec.encodeLine(s), returnsNormally);
+      }
     });
   });
 }

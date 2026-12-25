@@ -42,6 +42,9 @@ class SerialTransport implements ConsoleTransport {
   bool get isDatagram => false;
 
   @override
+  bool get isOsc => false;
+
+  @override
   String get displayEndpoint => '$portName (${config.shortLabel})';
 
   @override

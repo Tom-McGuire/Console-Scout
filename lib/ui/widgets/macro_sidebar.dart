@@ -6,28 +6,37 @@ import '../theme/app_theme.dart';
 class MacroSidebar extends StatelessWidget {
   const MacroSidebar({
     super.key,
+    required this.groups,
     required this.macros,
     required this.isConnected,
     required this.onStageMacro,
     required this.onSendMacro,
     required this.onDeleteMacro,
     required this.onAddMacro,
+    required this.onAddGroup,
+    this.onDeleteEmptyGroup,
     required this.onImportMacros,
     required this.onExportMacros,
   });
 
+  final List<String> groups;
   final List<ConsoleMacro> macros;
   final bool isConnected;
   final ValueChanged<ConsoleMacro> onStageMacro;
   final ValueChanged<ConsoleMacro> onSendMacro;
   final ValueChanged<ConsoleMacro> onDeleteMacro;
-  final VoidCallback onAddMacro;
+  final ValueChanged<String?> onAddMacro;
+  final VoidCallback onAddGroup;
+  final ValueChanged<String>? onDeleteEmptyGroup;
   final VoidCallback onImportMacros;
   final VoidCallback onExportMacros;
 
   @override
   Widget build(BuildContext context) {
     final grouped = <String, List<ConsoleMacro>>{};
+    for (final group in groups) {
+      grouped.putIfAbsent(group, () => []);
+    }
     for (final macro in macros) {
       grouped.putIfAbsent(macro.group, () => []).add(macro);
     }
@@ -61,8 +70,20 @@ class MacroSidebar extends StatelessWidget {
                     ),
                   ),
                 ),
+                IconButton(
+                  onPressed: onAddGroup,
+                  icon: Icon(
+                    Icons.create_new_folder_outlined,
+                    size: 16,
+                    color: AppTheme.textSecondary,
+                  ),
+                  tooltip: 'New Macro Group',
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
+                ),
                 TextButton.icon(
-                  onPressed: onAddMacro,
+                  onPressed: () => onAddMacro(null),
                   icon: const Icon(Icons.add, size: 15),
                   label: const Text('Add', style: TextStyle(fontSize: 12)),
                   style: TextButton.styleFrom(
@@ -75,9 +96,12 @@ class MacroSidebar extends StatelessWidget {
                 ),
                 PopupMenuButton<String>(
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
                   onSelected: (value) {
-                    if (value == 'import') {
+                    if (value == 'new_group') {
+                      onAddGroup();
+                    } else if (value == 'import') {
                       onImportMacros();
                     } else if (value == 'export') {
                       onExportMacros();
@@ -90,6 +114,11 @@ class MacroSidebar extends StatelessWidget {
                   ),
                   tooltip: 'Import / Export Macros',
                   itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'new_group',
+                      child: Text('New Macro Group'),
+                    ),
+                    PopupMenuDivider(),
                     PopupMenuItem(
                       value: 'import',
                       child: Text('Import Macros (.json)'),
@@ -104,7 +133,7 @@ class MacroSidebar extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: macros.isEmpty
+            child: grouped.isEmpty
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(20),
@@ -121,29 +150,133 @@ class MacroSidebar extends StatelessWidget {
                 : ListView(
                     padding: const EdgeInsets.all(8),
                     children: grouped.entries.map((entry) {
+                      final groupName = entry.key;
+                      final items = entry.value;
                       return ExpansionTile(
-                        initiallyExpanded: true,
+                        key: PageStorageKey('macro_group_$groupName'),
+                        initiallyExpanded: false,
                         tilePadding: const EdgeInsets.symmetric(horizontal: 6),
                         childrenPadding: const EdgeInsets.only(bottom: 6),
                         shape: const Border(),
                         collapsedShape: const Border(),
-                        title: Text(
-                          '${entry.key} (${entry.value.length})',
-                          style: TextStyle(
-                            color: AppTheme.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        title: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '$groupName (${items.length})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppTheme.textSecondary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => onAddMacro(groupName),
+                              borderRadius: BorderRadius.circular(4),
+                              child: Padding(
+                                padding: const EdgeInsets.all(3),
+                                child: Icon(
+                                  Icons.add,
+                                  size: 14,
+                                  color: AppTheme.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        children: entry.value
-                            .map((macro) => _MacroCard(
-                                  macro: macro,
-                                  isConnected: isConnected,
-                                  onStage: () => onStageMacro(macro),
-                                  onSend: () => onSendMacro(macro),
-                                  onDelete: () => onDeleteMacro(macro),
-                                ))
-                            .toList(),
+                        children: items.isEmpty
+                            ? [
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surfaceHigh,
+                                    borderRadius: BorderRadius.circular(7),
+                                    border: Border.all(color: AppTheme.border),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'No macros in this group',
+                                        style: TextStyle(
+                                          color: AppTheme.textMuted,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        alignment: WrapAlignment.center,
+                                        children: [
+                                          OutlinedButton.icon(
+                                            onPressed: () =>
+                                                onAddMacro(groupName),
+                                            icon:
+                                                const Icon(Icons.add, size: 13),
+                                            label: const Text(
+                                              'Add Macro',
+                                              style: TextStyle(fontSize: 11),
+                                            ),
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: AppTheme.accent,
+                                              side: BorderSide(
+                                                color: AppTheme.border,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                            ),
+                                          ),
+                                          if (onDeleteEmptyGroup != null)
+                                            OutlinedButton.icon(
+                                              onPressed: () =>
+                                                  onDeleteEmptyGroup!(
+                                                groupName,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.delete_outline,
+                                                size: 13,
+                                              ),
+                                              label: const Text(
+                                                'Delete Group',
+                                                style: TextStyle(fontSize: 11),
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor:
+                                                    AppTheme.error,
+                                                side: BorderSide(
+                                                  color: AppTheme.border,
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 8,
+                                                  vertical: 4,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ]
+                            : items
+                                .map(
+                                  (macro) => _MacroCard(
+                                    macro: macro,
+                                    isConnected: isConnected,
+                                    onStage: () => onStageMacro(macro),
+                                    onSend: () => onSendMacro(macro),
+                                    onDelete: () => onDeleteMacro(macro),
+                                  ),
+                                )
+                                .toList(),
                       );
                     }).toList(),
                   ),

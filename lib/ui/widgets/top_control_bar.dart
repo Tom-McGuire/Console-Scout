@@ -146,20 +146,29 @@ class _TopControlBarState extends State<TopControlBar> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: AppTheme.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(7),
-                          border: Border.all(
-                            color: AppTheme.accent.withValues(alpha: 0.35),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(7),
+                        child: Image.asset(
+                          'assets/icons/app_icon.png',
+                          width: 32,
+                          height: 32,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: AppTheme.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: AppTheme.accent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.terminal,
+                              color: AppTheme.accent,
+                              size: 18,
+                            ),
                           ),
-                        ),
-                        child: Icon(
-                          Icons.terminal,
-                          color: AppTheme.accent,
-                          size: 18,
                         ),
                       ),
                       const SizedBox(width: 9),
@@ -247,67 +256,31 @@ class _TopControlBarState extends State<TopControlBar> {
                           tooltip: 'Refresh Serial Ports',
                         ),
                       ] else ...[
-                        SizedBox(
+                        _CompactTextField(
                           width: 132,
-                          height: 32,
-                          child: TextField(
-                            controller: _hostController,
-                            enabled: !widget.isConnected && !widget.isDemoMode,
-                            onChanged: widget.onHostChanged,
-                            maxLines: 1,
-                            textAlignVertical: TextAlignVertical.center,
-                            style: TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontSize: 12,
-                              fontFamily: AppTheme.monoFontFamily,
-                            ),
-                            decoration: const InputDecoration(
-                              hintText: 'Host / IP',
-                              isDense: true,
-                              constraints: BoxConstraints.tightFor(height: 32),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 0,
-                              ),
-                            ),
-                          ),
+                          controller: _hostController,
+                          enabled: !widget.isConnected && !widget.isDemoMode,
+                          hintText: 'Host / IP',
+                          onChanged: widget.onHostChanged,
                         ),
                         const SizedBox(width: 6),
-                        SizedBox(
+                        _CompactTextField(
                           width: 64,
-                          height: 32,
-                          child: TextField(
-                            controller: _portController,
-                            enabled: !widget.isConnected && !widget.isDemoMode,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            onChanged: (val) {
-                              final parsed = int.tryParse(val);
-                              if (parsed != null &&
-                                  parsed > 0 &&
-                                  parsed <= 65535) {
-                                widget.onPortNumberChanged(parsed);
-                              }
-                            },
-                            maxLines: 1,
-                            textAlignVertical: TextAlignVertical.center,
-                            style: TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontSize: 12,
-                              fontFamily: AppTheme.monoFontFamily,
-                            ),
-                            decoration: const InputDecoration(
-                              hintText: 'Port',
-                              isDense: true,
-                              constraints: BoxConstraints.tightFor(height: 32),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 0,
-                              ),
-                            ),
-                          ),
+                          controller: _portController,
+                          enabled: !widget.isConnected && !widget.isDemoMode,
+                          hintText: 'Port',
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          onChanged: (val) {
+                            final parsed = int.tryParse(val);
+                            if (parsed != null &&
+                                parsed > 0 &&
+                                parsed <= 65535) {
+                              widget.onPortNumberChanged(parsed);
+                            }
+                          },
                         ),
                         const SizedBox(width: 6),
                         SizedBox(
@@ -690,5 +663,97 @@ class _BarPillButton extends StatelessWidget {
 
     if (tooltip == null) return child;
     return Tooltip(message: tooltip!, child: child);
+  }
+}
+
+class _CompactTextField extends StatefulWidget {
+  const _CompactTextField({
+    required this.width,
+    required this.controller,
+    required this.enabled,
+    required this.hintText,
+    required this.onChanged,
+    this.keyboardType,
+    this.inputFormatters,
+  });
+
+  final double width;
+  final TextEditingController controller;
+  final bool enabled;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+
+  @override
+  State<_CompactTextField> createState() => _CompactTextFieldState();
+}
+
+class _CompactTextFieldState extends State<_CompactTextField> {
+  final FocusNode _focusNode = FocusNode();
+  bool _hasFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_handleFocusChange);
+  }
+
+  void _handleFocusChange() {
+    if (mounted && _hasFocus != _focusNode.hasFocus) {
+      setState(() {
+        _hasFocus = _focusNode.hasFocus;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_handleFocusChange);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: widget.width,
+      height: 32,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceHigh,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: _hasFocus ? AppTheme.accent : AppTheme.border,
+          width: _hasFocus ? 1.5 : 1,
+        ),
+      ),
+      child: TextField(
+        focusNode: _focusNode,
+        controller: widget.controller,
+        enabled: widget.enabled,
+        onChanged: widget.onChanged,
+        keyboardType: widget.keyboardType,
+        inputFormatters: widget.inputFormatters,
+        maxLines: 1,
+        style: TextStyle(
+          color: widget.enabled ? AppTheme.textPrimary : AppTheme.textMuted,
+          fontSize: 12,
+          fontFamily: AppTheme.monoFontFamily,
+        ),
+        decoration: InputDecoration(
+          isCollapsed: true,
+          filled: false,
+          hintText: widget.hintText,
+          hintStyle: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+    );
   }
 }

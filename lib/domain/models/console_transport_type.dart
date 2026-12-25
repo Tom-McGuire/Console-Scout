@@ -2,6 +2,7 @@ enum ConsoleTransportType {
   serial('Serial'),
   tcp('TCP'),
   udp('UDP'),
+  osc('OSC'),
   telnet('Telnet'),
   ssh('SSH'),
   demo('Demo');
@@ -13,6 +14,7 @@ enum ConsoleTransportType {
   bool get isNetwork =>
       this == ConsoleTransportType.tcp ||
       this == ConsoleTransportType.udp ||
+      this == ConsoleTransportType.osc ||
       this == ConsoleTransportType.telnet ||
       this == ConsoleTransportType.ssh;
 }

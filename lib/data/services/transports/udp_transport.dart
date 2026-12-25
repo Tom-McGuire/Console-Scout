@@ -42,6 +42,9 @@ class UdpTransport implements ConsoleTransport {
   bool get isDatagram => true;
 
   @override
+  bool get isOsc => false;
+
+  @override
   String get displayEndpoint => 'udp://$host:$port';
 
   @override
