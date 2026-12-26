@@ -83,6 +83,7 @@ class MainViewModel extends ChangeNotifier {
   PacingProgress _pacingProgress = PacingProgress.idle;
 
   bool _isConnected = false;
+  bool _disposed = false;
   bool _isConnecting = false;
   bool _isDemoMode = false;
   bool _isLiveMode = false;
@@ -845,7 +846,15 @@ class MainViewModel extends ChangeNotifier {
   }
 
   @override
+  void notifyListeners() {
+    if (!_disposed) {
+      super.notifyListeners();
+    }
+  }
+
+  @override
   void dispose() {
+    _disposed = true;
     _progressSub?.cancel();
     _rxFlushTimer?.cancel();
     _transmitter.dispose();
