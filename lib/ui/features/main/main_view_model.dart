@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:network_suite_shared/network_suite_shared.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../../data/services/macro_repository.dart';
 import '../../../data/services/osc_codec.dart';
@@ -652,8 +652,8 @@ class MainViewModel extends ChangeNotifier {
 
   Future<void> _loadHistory() async {
     try {
-      final dir = await getApplicationSupportDirectory();
-      final file = File(p.join(dir.path, 'command_history.json'));
+      final dir = SuitePaths.appDataDir('console-scout');
+      final file = File(p.join(dir, 'command_history.json'));
       if (!await file.exists()) return;
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is List) {
@@ -666,7 +666,7 @@ class MainViewModel extends ChangeNotifier {
 
   Future<void> _saveHistory() async {
     try {
-      final dir = await getApplicationSupportDirectory();
+      final dir = Directory(SuitePaths.appDataDir('console-scout'));
       await dir.create(recursive: true);
       final file = File(p.join(dir.path, 'command_history.json'));
       await file.writeAsString(jsonEncode(_commandHistory));

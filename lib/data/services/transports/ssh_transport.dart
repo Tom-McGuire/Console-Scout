@@ -12,6 +12,7 @@ class SshTransport implements ConsoleTransport {
     this.port = 22,
     required this.username,
     required this.password,
+    this.privateKeyPem,
     this.sourceAddress,
   });
 
@@ -19,6 +20,7 @@ class SshTransport implements ConsoleTransport {
   final int port;
   final String username;
   final String password;
+  final String? privateKeyPem;
   final String? sourceAddress;
 
   final StreamController<Uint8List> _rxController =
@@ -68,10 +70,20 @@ class SshTransport implements ConsoleTransport {
             await Socket.connect(host, port, sourceAddress: bindAddr),
           )
         : await SSHSocket.connect(host, port);
+    final keyPem = privateKeyPem?.trim();
+    final List<SSHIdentity>? identities =
+        (keyPem != null && keyPem.isNotEmpty)
+            ? SSHKeyPair.fromPem(
+                keyPem,
+                password.isNotEmpty ? password : null,
+              )
+            : null;
     final client = SSHClient(
       socket,
       username: username,
-      onPasswordRequest: () => password,
+      identities: identities,
+      onPasswordRequest:
+          (identities == null || password.isNotEmpty) ? () => password : null,
     );
 
     try {

@@ -3,7 +3,7 @@
 # Target Platforms: Windows (x64), Linux (x64), macOS (Universal)
 # Usage:
 #   1. Push to GitHub
-#   2. Create and push a tag (e.g. `git tag v0.1.0` && `git push origin v0.1.0`)
+#   2. Create and push a tag (e.g. `git tag v0.7.0.Beta` && `git push origin v0.7.0.Beta`)
 #      or run manually via the GitHub Actions tab (`workflow_dispatch`).
 # ==============================================================================
 
@@ -31,14 +31,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsqlite3-dev libsecret-1-dev libjsoncpp-dev
-
-      - name: Ensure unzip is available on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
-            choco install unzip -y
-          }
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -105,20 +97,41 @@ jobs:
         shell: pwsh
         run: |
           flutter build windows --release
+          dart build cli --target=bin/console_scout_cli.dart -o build/cli_windows
+          Copy-Item -Path build/cli_windows/bundle/bin/* -Destination build/windows/x64/runner/Release/ -Force
+          Copy-Item -Path build/cli_windows/bundle/lib/* -Destination build/windows/x64/runner/Release/ -Force
+          & .\build\windows\x64\runner\Release\console_scout_cli.exe version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "${{ github.event.repository.name }}_windows_x64.zip"
 
       - name: Build Linux
         if: matrix.target == 'linux'
         run: |
           flutter build linux --release
+          dart build cli --target=bin/console_scout_cli.dart -o build/cli_linux
+          mkdir -p build/linux/x64/release/bundle/bin
+          cp build/cli_linux/bundle/bin/console_scout_cli build/linux/x64/release/bundle/bin/console_scout_cli
+          cp -n build/cli_linux/bundle/lib/* build/linux/x64/release/bundle/lib/ || true
+          ln -sf bin/console_scout_cli build/linux/x64/release/bundle/console_scout_cli
+          cp assets/icons/app_icon.png build/linux/x64/release/bundle/console-scout.png
+          cp linux/io.github.tommcguire.console_scout.desktop build/linux/x64/release/bundle/io.github.tommcguire.console_scout.desktop
+          ./build/linux/x64/release/bundle/bin/console_scout_cli version
+          ./build/linux/x64/release/bundle/console_scout_cli version
           tar -czvf "${{ github.event.repository.name }}_linux_x64.tar.gz" -C build/linux/x64/release/bundle .
 
       - name: Build macOS
         if: matrix.target == 'macos'
         run: |
           flutter build macos --release
+          dart build cli --target=bin/console_scout_cli.dart -o build/cli_macos
+          mkdir -p build/macos/Build/Products/Release/cli/bin build/macos/Build/Products/Release/cli/lib
+          cp build/cli_macos/bundle/bin/console_scout_cli build/macos/Build/Products/Release/cli/bin/console_scout_cli
+          cp build/cli_macos/bundle/lib/* build/macos/Build/Products/Release/cli/lib/
+          ln -sf cli/bin/console_scout_cli build/macos/Build/Products/Release/console_scout_cli
+          ./build/macos/Build/Products/Release/cli/bin/console_scout_cli version
+          ./build/macos/Build/Products/Release/console_scout_cli version
           cd build/macos/Build/Products/Release
-          zip -r "$GITHUB_WORKSPACE/${{ github.event.repository.name }}_macos.zip" *.app
+          zip -r --symlinks "$GITHUB_WORKSPACE/${{ github.event.repository.name }}_macos.zip" *.app cli console_scout_cli
 
       - name: Stash build asset
         uses: actions/upload-artifact@v4

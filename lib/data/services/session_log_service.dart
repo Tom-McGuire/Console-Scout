@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:intl/intl.dart';
+import 'package:network_suite_shared/network_suite_shared_core.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/console_entry.dart';
 import 'ansi_parser.dart';
@@ -24,8 +24,8 @@ class SessionLogService {
     if (customDirectory != null && customDirectory.trim().isNotEmpty) {
       targetDir = Directory(customDirectory.trim());
     } else {
-      final docsDir = await getApplicationDocumentsDirectory();
-      targetDir = Directory(p.join(docsDir.path, 'ConsoleScout', 'logs'));
+      final appDir = SuitePaths.appDataDir('console-scout');
+      targetDir = Directory(p.join(appDir, 'logs'));
     }
 
     await targetDir.create(recursive: true);

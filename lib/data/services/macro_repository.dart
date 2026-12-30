@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:network_suite_shared/network_suite_shared_core.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/console_macro.dart';
 import '../../domain/models/pacing_config.dart';
@@ -143,14 +143,26 @@ class MacroRepository {
     ];
   }
 
+  static const String appId = 'console-scout';
+
+  MacroRepository({this.dataDirOverride});
+
+  final String? dataDirOverride;
+
   Future<File> _macrosFile() async {
-    final dir = await getApplicationSupportDirectory();
-    return File(p.join(dir.path, _fileName));
+    final dir = SuitePaths.appDataDir(
+      appId,
+      dataDirOverride: dataDirOverride,
+    );
+    return File(p.join(dir, _fileName));
   }
 
   Future<File> _groupsFile() async {
-    final dir = await getApplicationSupportDirectory();
-    return File(p.join(dir.path, _groupsFileName));
+    final dir = SuitePaths.appDataDir(
+      appId,
+      dataDirOverride: dataDirOverride,
+    );
+    return File(p.join(dir, _groupsFileName));
   }
 
   Future<List<String>> loadMacroGroups() async {
